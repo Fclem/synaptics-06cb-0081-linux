@@ -2,6 +2,8 @@
 
 Ubuntu 26.04 amd64 packaging for the [Synaptics 0081 TOD compatibility driver](https://github.com/theaboutbox/synatudor-06cb-0081), plus independent native USB diagnostics for the Yoga 920-13IKB. The TOD driver runs the pinned Lenovo 5.5.2731.1050 DLLs in a restricted Linux host; the diagnostic scripts do not run Windows code.
 
+The [experimental DLL-free image driver](native/) is a separate offline development target. It does not replace the packaged driver, import its enrollment or change login settings.
+
 ## Build, install and enroll
 
 Clone the compatibility project and check out `56dcd295a5b6841324b4866a92ad22c890f19940`. Download [huy103af07m6.exe from Lenovo](https://download.lenovo.com/consumer/mobiles/huy103af07m6.exe). `build-deb` verifies both inputs, runs the Meson tests and builds a local package. Do not redistribute the embedded DLLs.

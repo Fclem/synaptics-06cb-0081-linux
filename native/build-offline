@@ -1,0 +1,34 @@
+#!/bin/bash
+# Build a private staging tree. Never install, start services, or access USB.
+set -euo pipefail
+umask 077
+[[ $# == 2 ]] || { echo 'usage: build-offline YOGA920_MACOS_CHECKOUT NEW_STAGE_DIRECTORY' >&2; exit 2; }
+(( EUID != 0 )) || { echo 'build without sudo' >&2; exit 1; }
+source_dir=$(dirname -- "$(realpath -e -- "$0")")
+upstream=$(realpath -e -- "$1")
+stage=$(realpath -m -- "$2")
+revision=883e2a21c4ba3eb617948301185ca011d3626a78
+repo=(git --no-replace-objects -C "$upstream")
+[[ $("${repo[@]}" rev-parse --verify HEAD) == "$revision" ]] || { echo "expected protocol checkout $revision" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+meson setup "$work/build" "$source_dir" --buildtype=release --wrap-mode=nodownload
+meson compile -C "$work/build"
+root=$work/root
+helper=$root/usr/libexec/synaptics-0081-native
+mkdir -p "$helper/protocol/validitysensor"
+# Read tracked files from the pinned commit, never the checkout's working
+# copy. No installer, reset/initialization utility, or firmware is staged.
+for module in __init__ blobs db fingerprint_constants flash generated_tables hw_tables init_data_dir sensor sid table_types timeslot tls usb util; do
+    "${repo[@]}" show "$revision:vendor/validitysensor/$module.py" > "$helper/protocol/validitysensor/$module.py"
+done
+"${repo[@]}" show "$revision:vendor/LICENSE.python-validity" > "$helper/protocol/LICENSE.python-validity"
+"${repo[@]}" show "$revision:LICENSE" > "$helper/protocol/LICENSE.yoga-fp"
+install -m755 "$source_dir/capture.py" "$helper/capture.py"
+install -m644 "$source_dir/firmware_identity.py" "$helper/firmware_identity.py"
+tod_dir=$(pkg-config --variable=tod_driversdir libfprint-2-tod-1)
+[[ $tod_dir == /usr/lib/x86_64-linux-gnu/libfprint-2/tod-1 ]] || { echo "unexpected TOD path: $tod_dir" >&2; exit 1; }
+install -Dm755 "$work/build/libsynaptics_0081_native.so" "$root$tod_dir/libsynaptics_0081_native.so"
+mkdir -- "$stage"  # refuse to overlay an existing tree
+cp -a -- "$root/." "$stage/"
+printf 'Staged in %s; nothing installed. Do not deploy over the working driver.\n' "$stage"
